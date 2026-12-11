@@ -193,14 +193,24 @@ class Turn {
   done(result) {
     this.updateUsage(result?.usage)
     this.settled = true
-    this.events.push({ kind: 'done', result: { ...result, usage: this.usage } })
+    this.events.push({ kind: 'done', result: { ...result, usage: this.consumeUsage() } })
+  }
+
+  consumeUsage() {
+    const usage = this.usage
+    if (!usage) return undefined
+    this.previousUsage = { ...this.totalUsage }
+    this.usage = undefined
+    return usage
   }
 
   updateUsage(usage) {
     if (!usage) return
     const total = { ...this.totalUsage }
     for (const field of ['inputTokens', 'outputTokens', 'cachedReadTokens']) {
-      if (Number.isFinite(usage[field]) && usage[field] >= 0) total[field] = usage[field]
+      if (Number.isFinite(usage[field]) && usage[field] >= 0) {
+        total[field] = Math.max(total[field] ?? 0, usage[field])
+      }
     }
     this.totalUsage = total
     if (this.contextTokens === undefined && total.inputTokens === undefined) return
@@ -649,6 +659,7 @@ export class AcpBridge {
         // best effort
       }
     }
+    if (turn.totalUsage) conv.totalUsage = turn.totalUsage
     conv.turn = undefined
     conv.knownDigests = conv.prevDigests
   }
@@ -953,7 +964,7 @@ export class AcpBridge {
             model,
             delta: {},
             finishReason: 'tool_calls',
-            usage: usageOf(turn.usage),
+            usage: usageOf(turn.consumeUsage()),
           }))
           yield 'data: [DONE]\n\n'
           return
@@ -1010,7 +1021,7 @@ export class AcpBridge {
           conv.issuedIds.add(call.id)
           toolCalls.push(call)
         }
-        return { text, reasoning, toolCalls, park: true, usage: turn.usage }
+        return { text, reasoning, toolCalls, park: true, usage: turn.consumeUsage() }
       } else if (event.kind === 'done') {
         turn.finished = true
         usage = event.result?.usage

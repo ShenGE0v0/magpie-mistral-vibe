@@ -169,6 +169,50 @@ async function prompt(rpcId, params) {
     return
   }
 
+  if (text.includes('TRIGGER_MULTI_TOOL_USAGE')) {
+    // Simulates a single session/prompt turn that parks across 2 sequential
+    // client tool calls before finishing, emitting session-cumulative counters
+    // after each LLM step just like real vibe-acp.
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'usage_update',
+        used: 19_000,
+        size: 1_048_576,
+        _meta: { promptTokens: 19_000, completionTokens: 300, cachedTokens: 18_400 },
+      },
+    })
+    const first = await mcpCall('read', { path: 'a.txt' })
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'usage_update',
+        used: 19_400,
+        size: 1_048_576,
+        _meta: { promptTokens: 38_400, completionTokens: 450, cachedTokens: 37_400 },
+      },
+    })
+    const second = await mcpCall('read', { path: 'b.txt' })
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'usage_update',
+        used: 19_700,
+        size: 1_048_576,
+        _meta: { promptTokens: 58_100, completionTokens: 500, cachedTokens: 56_800 },
+      },
+    })
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: `done:${first?.content?.[0]?.text ?? ''}+${second?.content?.[0]?.text ?? ''}` },
+      },
+    })
+    send({ id: rpcId, result: { stopReason: 'end_turn', usage: { inputTokens: 58_100, outputTokens: 500, cachedReadTokens: 56_800 } } })
+    return
+  }
+
   if (text.includes('TRIGGER_TOOL')) {
     notify('session/update', {
       sessionId: 'fake-session',
