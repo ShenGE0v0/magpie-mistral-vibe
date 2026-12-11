@@ -60,7 +60,9 @@ export function normalizeTools(tools) {
   if (!Array.isArray(tools)) return []
   const out = []
   for (const tool of tools) {
-    const fn = tool?.type === 'function' ? tool.function : tool
+    const fn = tool?.type === 'function'
+      ? tool.function
+      : (tool?.type === 'custom' && tool.custom ? tool.custom : tool)
     const name = typeof fn?.name === 'string' ? fn.name.trim() : ''
     if (!name) continue
     out.push({
@@ -118,23 +120,21 @@ export function imageParts(content) {
 export function promptImages(messages) {
   const out = []
   for (const message of messages ?? []) {
-    if (message?.role === 'user') out.push(...imageParts(message.content))
+    if (message?.role === 'user' || message?.role === 'tool') out.push(...imageParts(message.content))
   }
   return out
 }
 
 export function splitSystem(messages) {
   const system = []
-  const rest = []
-  for (const message of messages) {
-    if (message?.role === 'system' || message?.role === 'developer') {
-      const text = textOf(message.content).trim()
-      if (text) system.push(message.role === 'developer' ? `<harness_notice>\n${text}\n</harness_notice>` : text)
-    } else {
-      rest.push(message)
-    }
+  let index = 0
+  while (index < messages.length && (messages[index]?.role === 'system' || messages[index]?.role === 'developer')) {
+    const message = messages[index]
+    const text = textOf(message.content).trim()
+    if (text) system.push(message.role === 'developer' ? `<harness_notice>\n${text}\n</harness_notice>` : text)
+    index += 1
   }
-  return { system: system.join('\n\n'), messages: rest }
+  return { system: system.join('\n\n'), messages: messages.slice(index) }
 }
 
 export function trailingSplit(messages) {
@@ -307,7 +307,7 @@ export function toPromptBlocks(messages, { supportsImages = true, maxBytes = MAX
       blocks.push({ type: 'text', text: rendered })
       used += bytes
     }
-    if (supportsImages && message?.role === 'user') {
+    if (supportsImages && (message?.role === 'user' || message?.role === 'tool')) {
       for (const image of imageParts(message.content)) {
         blocks.push(image)
       }

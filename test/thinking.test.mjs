@@ -108,3 +108,56 @@ test('a Uint8Array body is transformed and re-encoded', () => {
   const parsed = JSON.parse(new TextDecoder().decode(out))
   assert.deepEqual(parsed.messages[0].content[0], { type: 'thinking', thinking: [{ type: 'text', text: 'why' }] })
 })
+
+test('unknown client message fields are dropped even without reasoning', () => {
+  const body = JSON.stringify({
+    model: 'deepseek-v4-1-flash-1017',
+    temperature: 0.2,
+    messages: [
+      { role: 'system', content: 's', cache_control: { type: 'ephemeral' } },
+      {
+        role: 'user',
+        content: 'hello',
+        startsNewUserRequest: true,
+        agent: 'workbuddy',
+        conversationRequestId: 'req-1',
+      },
+      { role: 'assistant', content: 'hi', annotations: [] },
+    ],
+  })
+  const out = JSON.parse(mistralBody(body))
+  assert.equal(out.temperature, 0.2)
+  assert.deepEqual(out.messages, [
+    { role: 'system', content: 's' },
+    { role: 'user', content: 'hello' },
+    { role: 'assistant', content: 'hi' },
+  ])
+})
+
+test('developer role maps to system and max_completion_tokens maps to max_tokens for Mistral direct API', () => {
+  const body = JSON.stringify({
+    model: 'deepseek-v4-1-flash-1017',
+    max_completion_tokens: 4096,
+    messages: [
+      { role: 'developer', content: 'Codex policy' },
+      { role: 'user', content: 'hi' },
+    ],
+  })
+  const out = JSON.parse(mistralBody(body))
+  assert.equal(out.max_tokens, 4096)
+  assert.equal(out.max_completion_tokens, undefined)
+  assert.deepEqual(out.messages, [
+    { role: 'system', content: 'Codex policy' },
+    { role: 'user', content: 'hi' },
+  ])
+
+  const both = JSON.stringify({
+    model: 'deepseek-v4-1-flash-1017',
+    max_tokens: 1024,
+    max_completion_tokens: 4096,
+    messages: [{ role: 'user', content: 'hi' }],
+  })
+  const outBoth = JSON.parse(mistralBody(both))
+  assert.equal(outBoth.max_tokens, 1024)
+  assert.equal(outBoth.max_completion_tokens, undefined)
+})

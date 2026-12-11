@@ -26,6 +26,7 @@ import {
   decodeBody,
   digestMessage,
   historyPrefixIntact,
+  imageParts,
   parseChatBody,
   promptImages,
   replayBudgetOf,
@@ -531,8 +532,11 @@ export class AcpBridge {
     if (reusable) {
       let rest = messages.slice(conv.knownDigests.length)
       while (rest.length > 0 && rest[0]?.role === 'assistant') rest = rest.slice(1)
-      if (rest.length > 0 && rest.some((message) => message?.role === 'user' || message?.role === 'developer')) {
-        return { rebuild: false, input: rest.filter((message) => message?.role === 'user' || message?.role === 'developer') }
+      const incremental = rest.filter((message) => (
+        message?.role === 'user' || message?.role === 'developer' || message?.role === 'system'
+      ))
+      if (incremental.length > 0) {
+        return { rebuild: false, input: incremental }
       }
     }
     return { rebuild: true, ...trailingSplit(messages) }
@@ -792,8 +796,9 @@ export class AcpBridge {
       const message = byId.get(id)
       pending.delete(id)
       const text = clampToolText(textOf(message.content) || 'OK')
+      const images = imageParts(message.content)
       call.result.resolve({
-        content: [{ type: 'text', text }],
+        content: [{ type: 'text', text }, ...images],
         isError: message.is_error === true || message.isError === true,
       })
     }

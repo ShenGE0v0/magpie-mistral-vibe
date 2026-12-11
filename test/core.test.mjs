@@ -264,3 +264,39 @@ test('replayBudgetOf scales with model context window and honours explicit overr
   assert.equal(replayBudgetOf(1_048_576, 2 * 1024 * 1024), 2 * 1024 * 1024)
   assert.equal(replayBudgetOf(undefined), 1024 * 1024)
 })
+
+test('splitSystem keeps mid-conversation developer notices incremental and normalizeTools supports Codex custom tools and tool images', async () => {
+  const { normalizeTools, promptImages, splitSystem } = await import('../src/acp/openai.mjs')
+  const split = splitSystem([
+    { role: 'system', content: 'base system' },
+    { role: 'developer', content: 'initial policy' },
+    { role: 'user', content: 'turn 1' },
+    { role: 'assistant', content: 'ok' },
+    { role: 'developer', content: 'cwd changed' },
+    { role: 'user', content: 'turn 2' },
+  ])
+  assert.equal(split.system, 'base system\n\n<harness_notice>\ninitial policy\n</harness_notice>')
+  assert.equal(split.messages.length, 4)
+  assert.equal(split.messages[2].role, 'developer')
+
+  const tools = normalizeTools([
+    { type: 'custom', custom: { name: 'apply_patch', description: 'Apply unified patch' } },
+  ])
+  assert.deepEqual(tools, [{
+    name: 'apply_patch',
+    description: 'Apply unified patch',
+    parameters: { type: 'object', properties: {} },
+  }])
+
+  const imgs = promptImages([
+    {
+      role: 'tool',
+      tool_call_id: 'c1',
+      content: [
+        { type: 'text', text: 'screenshot' },
+        { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } },
+      ],
+    },
+  ])
+  assert.deepEqual(imgs, [{ type: 'image', mimeType: 'image/png', data: 'AAAA' }])
+})

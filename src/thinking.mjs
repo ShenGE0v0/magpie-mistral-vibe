@@ -8,6 +8,18 @@
 
 export const THINKING_FIELDS = ['reasoning_content', 'reasoning', 'reasoning_details']
 
+// Fields Mistral accepts on chat messages; client-private metadata (e.g.
+// WorkBuddy's startsNewUserRequest/agent/conversationRequestId, cache_control,
+// annotations) triggers 422 extra_forbidden if left on the wire.
+export const MISTRAL_MESSAGE_FIELDS = new Set([
+  'role',
+  'content',
+  'name',
+  'prefix',
+  'tool_calls',
+  'tool_call_id',
+])
+
 /** The thinking a message carries in one of THINKING_FIELDS. */
 export function thinkingText(message) {
   for (const field of THINKING_FIELDS.slice(0, 2)) {
@@ -26,12 +38,25 @@ export function thinkingText(message) {
 }
 
 /**
- * Put one message's thinking where Mistral takes it; returns whether the
- * message changed. A message with no thinking keeps its bytes. A prefill
- * (`prefix: true`) keeps its content: only the unknown field is dropped.
+ * Put one message's thinking where Mistral takes it, map `developer` to
+ * `system`, drop unknown message fields Mistral rejects as 422 extra_forbidden,
+ * and return whether the message changed. A message with nothing to adjust
+ * keeps its bytes. A prefill (`prefix: true`) keeps its content: only the
+ * unknown field is dropped.
  */
 export function asMistralMessage(message) {
-  if (!THINKING_FIELDS.some((field) => field in message)) return false
+  let changed = false
+  if (message.role === 'developer') {
+    message.role = 'system'
+    changed = true
+  }
+  for (const field of Object.keys(message)) {
+    if (!MISTRAL_MESSAGE_FIELDS.has(field) && !THINKING_FIELDS.includes(field)) {
+      delete message[field]
+      changed = true
+    }
+  }
+  if (!THINKING_FIELDS.some((field) => field in message)) return changed
   const think = thinkingText(message)
   for (const field of THINKING_FIELDS) delete message[field]
   if (think === '' || message.role !== 'assistant' || message.prefix === true) return true
@@ -48,7 +73,7 @@ export function asMistralMessage(message) {
 }
 
 function transformString(body) {
-  if (!body.includes('reasoning')) return body
+  if (typeof body !== 'string') return body
   let request
   try {
     request = JSON.parse(body)
@@ -57,6 +82,13 @@ function transformString(body) {
   }
   if (!request || typeof request !== 'object' || !Array.isArray(request.messages)) return body
   let changed = false
+  if ('max_completion_tokens' in request) {
+    if (request.max_tokens === undefined && request.max_completion_tokens !== undefined) {
+      request.max_tokens = request.max_completion_tokens
+    }
+    delete request.max_completion_tokens
+    changed = true
+  }
   for (const message of request.messages) {
     if (message && typeof message === 'object' && asMistralMessage(message)) changed = true
   }

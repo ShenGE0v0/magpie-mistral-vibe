@@ -830,6 +830,41 @@ test('ACP forwards tool_choice on initial and incremental turns without rebuildi
   }
 })
 
+test('ACP delivers mid-conversation developer notices incrementally without rebuilding the warm child', async () => {
+  const acp = bridge()
+  try {
+    const first = await acp.fetch('https://api.mistral.ai/v1/chat/completions', request({
+      session: 'codex-dev-1',
+      payload: payload({
+        messages: [
+          { role: 'system', content: 'base system' },
+          { role: 'user', content: 'turn 1' },
+        ],
+      }),
+    }))
+    assert.equal(first.status, 200)
+    assert.match(await first.text(), /ok:turn=1/)
+
+    const second = await acp.fetch('https://api.mistral.ai/v1/chat/completions', request({
+      session: 'codex-dev-1',
+      payload: payload({
+        messages: [
+          { role: 'system', content: 'base system' },
+          { role: 'user', content: 'turn 1' },
+          { role: 'assistant', content: 'reply 1' },
+          { role: 'developer', content: 'approval mode updated' },
+          { role: 'user', content: 'turn 2' },
+        ],
+      }),
+    }))
+    assert.equal(second.status, 200)
+    assert.match(await second.text(), /ok:turn=2/)
+    assert.equal(acp.stats.live, 1)
+  } finally {
+    await acp.dispose()
+  }
+})
+
 test('bridges reuse a deterministic server name and storage root per key', () => {
   const one = bridge()
   const two = bridge()
