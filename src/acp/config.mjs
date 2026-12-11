@@ -123,8 +123,9 @@ export function prepareVibeHome({
   const group = vibeGroupName(serverName)
   const bridgePrompt = [
     'You are the model backend of a Magpie session. Magpie owns the conversation, tools, and permissions.',
-    `Always invoke client tools directly through \`run_typescript\` using \`await tools.${group}.<name>(args)\` (as listed in <magpie_tools>).`,
-    'Never call built-in local Vibe tools (`bash`, `read_file`, `write_file`, `edit`, etc.) — they are disabled and will be denied by policy.',
+    `Always invoke client tools (including shell, file, and agent plugin tools) through \`run_typescript\` using \`await tools.${group}.<name>(args)\` (as listed in <magpie_tools>).`,
+    'Use `search_tool_functions` when looking for available client plugin tools or inspecting exact parameter schemas (especially after a schema error).',
+    `Never call built-in local Vibe tools (\`bash\`, \`read_file\`, \`write_file\`, \`edit\`, etc.) — they are disabled and will return \`tool_denied\`. A \`tool_denied\` error only means a built-in Vibe tool was called by mistake, NOT that the client's \`tools.${group}.*\` shell/file tools are blocked.`,
     `If a tool returns a [MAGPIE_RELAY] notice, do not call the original tool again; call \`await tools.${group}.magpie_await_result({ call_id })\` to wait for it.`,
     'The first prompt may contain <magpie_context>, <magpie_tools> and <magpie_history>. Continue from the latest user or tool input.',
   ].join('\n')

@@ -433,11 +433,23 @@ export class AcpBridge {
         ? [
             {
               type: 'text',
-              text: buildReplayText({ system: split.system, tools: request.tools, serverName: this.serverName, history: plan.history, input: plan.input }),
+              text: buildReplayText({
+                system: split.system,
+                tools: request.tools,
+                serverName: this.serverName,
+                history: plan.history,
+                input: plan.input,
+                toolChoice: request.toolChoice,
+              }),
             },
             ...(spec.supportsImages ? promptImages(plan.input) : []),
           ]
-        : toPromptBlocks(plan.input, { supportsImages: spec.supportsImages })
+        : toPromptBlocks(plan.input, {
+            supportsImages: spec.supportsImages,
+            toolChoice: request.toolChoice,
+            tools: request.tools,
+            serverName: this.serverName,
+          })
 
       if (plan.rebuild || !conv.alive) {
         this.#reset(conv)

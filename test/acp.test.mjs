@@ -762,7 +762,52 @@ test('prepareVibeHome pins the session storage root for prefix-cache hits', () =
     readFileSync(join(second, 'prompts', 'magpie_bridge.md'), 'utf8'),
   )
   assert.match(firstPrompt, /await tools\.mcp_magpie_deadbeef\.<name>\(args\)/)
+  assert.match(firstPrompt, /search_tool_functions/)
   assert.match(firstPrompt, /Never call built-in local Vibe tools \(`bash`, `read_file`, `write_file`, `edit`/)
+  assert.match(firstPrompt, /tool_denied/)
+})
+
+test('ACP forwards tool_choice on initial and incremental turns without rebuilding the warm child', async () => {
+  const acp = bridge()
+  const tools = [{
+    type: 'function',
+    function: {
+      name: 'rea:open-binary',
+      description: 'Open binary in REA',
+      parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    },
+  }]
+  try {
+    const first = await acp.fetch('https://api.mistral.ai/v1/chat/completions', request({
+      session: 'tool-choice-1',
+      payload: payload({
+        messages: [{ role: 'user', content: 'analyze binary' }],
+        tools,
+        tool_choice: { type: 'function', function: { name: 'rea:open-binary' } },
+      }),
+    }))
+    assert.equal(first.status, 200)
+    const firstText = await first.text()
+    assert.match(firstText, /ok:turn=1:body=<\/magpie_tool_choice>/)
+
+    const second = await acp.fetch('https://api.mistral.ai/v1/chat/completions', request({
+      session: 'tool-choice-1',
+      payload: payload({
+        messages: [
+          { role: 'user', content: 'analyze binary' },
+          { role: 'assistant', content: 'done' },
+          { role: 'user', content: 'answer without tools' },
+        ],
+        tools,
+        tool_choice: 'none',
+      }),
+    }))
+    assert.equal(second.status, 200)
+    const secondText = await second.text()
+    assert.match(secondText, /ok:turn=2:body=<\/magpie_tool_choice>/)
+  } finally {
+    await acp.dispose()
+  }
 })
 
 test('bridges reuse a deterministic server name and storage root per key', () => {

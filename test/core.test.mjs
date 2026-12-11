@@ -210,3 +210,49 @@ test('usageOf caps prompt_tokens at the reported context size and clamps cached_
   })
   assert.equal(usageOf({ inputTokens: 0, outputTokens: 5, cachedReadTokens: 100 }).prompt_tokens_details, undefined)
 })
+
+test('tool_choice normalization and formatting map plugin names without affecting auto turns', async () => {
+  const { buildReplayText, formatToolChoice, normalizeToolChoice, toPromptBlocks } = await import('../src/acp/openai.mjs')
+  const tools = [{ name: 'rea:open-binary', description: 'Open binary', parameters: { type: 'object', properties: {} } }]
+  assert.equal(normalizeToolChoice(undefined), undefined)
+  assert.equal(normalizeToolChoice('auto'), undefined)
+  assert.deepEqual(normalizeToolChoice('required'), { mode: 'required' })
+  assert.deepEqual(normalizeToolChoice('none'), { mode: 'none' })
+  assert.deepEqual(
+    normalizeToolChoice({ type: 'function', function: { name: 'rea:open-binary' } }),
+    { mode: 'tool', name: 'rea:open-binary' },
+  )
+
+  assert.equal(formatToolChoice(undefined, { tools, serverName: 'magpie_deadbeef' }), '')
+  assert.match(
+    formatToolChoice({ mode: 'tool', name: 'rea:open-binary' }, { tools, serverName: 'magpie_deadbeef' }),
+    /await tools\.mcp_magpie_deadbeef\.rea_open_binary\(args\)/,
+  )
+  assert.match(
+    formatToolChoice({ mode: 'required' }, { tools, serverName: 'magpie_deadbeef' }),
+    /search_tool_functions/,
+  )
+  assert.match(
+    formatToolChoice({ mode: 'none' }, { tools, serverName: 'magpie_deadbeef' }),
+    /Do not call any tools/,
+  )
+
+  const replay = buildReplayText({
+    system: '',
+    tools,
+    serverName: 'magpie_deadbeef',
+    history: [],
+    input: [{ role: 'user', content: 'hi' }],
+    toolChoice: { mode: 'required' },
+  })
+  assert.match(replay, /<magpie_tool_choice>/)
+  assert.match(replay, /search_tool_functions/)
+
+  const blocks = toPromptBlocks([{ role: 'user', content: 'next' }], {
+    toolChoice: { mode: 'tool', name: 'rea:open-binary' },
+    tools,
+    serverName: 'magpie_deadbeef',
+  })
+  assert.equal(blocks.length, 2)
+  assert.match(blocks[1].text, /rea_open_binary/)
+})

@@ -1,6 +1,6 @@
 {
   "name": "@shenge0v0/magpie-mistral-vibe",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "description": "Continued maintenance based on SammySnake-d/magpie-mistral-code: Mistral Vibe provider for Magpie with auto Plan ($300 ACP) + Platform API credits ($30 direct) routing, live context/cached usage fixes, per-step parked tool TPS accounting, compaction rebuild, and client-owned tool permissions.",
   "type": "module",
   "main": "./index.mjs",
