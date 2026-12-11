@@ -676,10 +676,13 @@ test('prepareVibeHome pins the session storage root for prefix-cache hits', () =
   assert.match(firstConfig, /\[session_logging\]\nenabled = true\nsave_dir = /)
   assert.ok(firstConfig.includes(JSON.stringify(sessions)), firstConfig)
   assert.match(firstConfig, /generate_titles = false/)
+  const firstPrompt = readFileSync(join(first, 'prompts', 'magpie_bridge.md'), 'utf8')
   assert.equal(
-    readFileSync(join(first, 'prompts', 'magpie_bridge.md'), 'utf8'),
+    firstPrompt,
     readFileSync(join(second, 'prompts', 'magpie_bridge.md'), 'utf8'),
   )
+  assert.match(firstPrompt, /await tools\.mcp_magpie_deadbeef\.<name>\(args\)/)
+  assert.match(firstPrompt, /Never call built-in local Vibe tools \(`bash`, `read_file`, `write_file`, `edit`/)
 })
 
 test('bridges reuse a deterministic server name and storage root per key', () => {

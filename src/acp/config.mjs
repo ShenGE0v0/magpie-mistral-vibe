@@ -120,11 +120,12 @@ export function prepareVibeHome({
     }
   }
 
+  const group = vibeGroupName(serverName)
   const bridgePrompt = [
     'You are the model backend of a Magpie session. Magpie owns the conversation, tools, and permissions.',
-    `Client tools are exposed through \`run_typescript\` as \`tools.${vibeGroupName(serverName)}.<name>(args)\`.`,
-    'Built-in local Vibe tools are disabled and must not be called.',
-    `If a tool returns a [MAGPIE_RELAY] notice, do not call the original tool again; call \`await tools.${vibeGroupName(serverName)}.magpie_await_result({ call_id })\` to wait for it.`,
+    `Always invoke client tools directly through \`run_typescript\` using \`await tools.${group}.<name>(args)\` (as listed in <magpie_tools>).`,
+    'Never call built-in local Vibe tools (`bash`, `read_file`, `write_file`, `edit`, etc.) — they are disabled and will be denied by policy.',
+    `If a tool returns a [MAGPIE_RELAY] notice, do not call the original tool again; call \`await tools.${group}.magpie_await_result({ call_id })\` to wait for it.`,
     'The first prompt may contain <magpie_context>, <magpie_tools> and <magpie_history>. Continue from the latest user or tool input.',
   ].join('\n')
   writeFileSync(join(vibeHome, 'prompts', 'magpie_bridge.md'), `${bridgePrompt}\n`, 'utf8')

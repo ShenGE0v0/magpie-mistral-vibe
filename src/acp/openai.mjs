@@ -215,7 +215,7 @@ export function buildReplayText({ system, tools, serverName, history, input }) {
     '<magpie_context>',
     'You are the model backend of a Magpie session. Magpie owns the conversation, tools, and permissions.',
     tools.length > 0
-      ? `Execute client tools inside \`run_typescript\` via \`tools.${vibeGroupName(serverName)}.<name>(args)\`. Built-in local Vibe tools are denied.`
+      ? `Always execute client tools inside \`run_typescript\` via \`await tools.${vibeGroupName(serverName)}.<name>(args)\`. Never call built-in local Vibe tools (\`bash\`, \`read_file\`, \`write_file\`, \`edit\`, etc.) — they are denied by policy.`
       : 'No tools are provided for this request. Answer directly without calling tools.',
     '</magpie_context>',
   ].join('\n')
