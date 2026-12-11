@@ -169,6 +169,40 @@ async function prompt(rpcId, params) {
     return
   }
 
+  if (text.includes('TRIGGER_SEQUENTIAL_PARK_USAGE')) {
+    // Simulates one LLM step whose run_typescript awaits two client tools back
+    // to back: no usage_update is emitted between the 1st and 2nd park.
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'usage_update',
+        used: 42_500,
+        size: 1_048_576,
+        _meta: { promptTokens: 42_500, completionTokens: 300, cachedTokens: 34_400 },
+      },
+    })
+    const first = await mcpCall('read', { path: 'seq-1.txt' })
+    const second = await mcpCall('read', { path: 'seq-2.txt' })
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'usage_update',
+        used: 43_200,
+        size: 1_048_576,
+        _meta: { promptTokens: 85_700, completionTokens: 420, cachedTokens: 73_400 },
+      },
+    })
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'agent_message_chunk',
+        content: { type: 'text', text: `seq:${first?.content?.[0]?.text ?? ''}+${second?.content?.[0]?.text ?? ''}` },
+      },
+    })
+    send({ id: rpcId, result: { stopReason: 'end_turn', usage: { inputTokens: 85_700, outputTokens: 420, cachedReadTokens: 73_400 } } })
+    return
+  }
+
   if (text.includes('TRIGGER_MULTI_TOOL_USAGE')) {
     // Simulates a single session/prompt turn that parks across 2 sequential
     // client tool calls before finishing, emitting session-cumulative counters

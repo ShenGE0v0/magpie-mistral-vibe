@@ -252,6 +252,86 @@ test('ACP checkpoints usage on each parked tool call so TPS and output deltas ne
   }
 })
 
+test('ACP keeps live context size when sequential parked tool calls emit no intervening usage_update', async () => {
+  const tools = [{
+    type: 'function',
+    function: {
+      name: 'read',
+      description: 'Read a file',
+      parameters: { type: 'object', properties: { path: { type: 'string' } }, required: ['path'] },
+    },
+  }]
+  const readResponse = async (response, stream) => {
+    if (!stream) {
+      const json = await response.json()
+      return {
+        usage: json.usage,
+        toolCalls: json.choices[0].message.tool_calls ?? [],
+        content: json.choices[0].message.content ?? '',
+      }
+    }
+    const text = await response.text()
+    const chunks = text.split('\n').filter((line) => line.startsWith('data: {')).map((line) => JSON.parse(line.slice(6)))
+    const toolCalls = []
+    let content = ''
+    let usage
+    for (const chunk of chunks) {
+      if (chunk.usage) usage = chunk.usage
+      const delta = chunk.choices?.[0]?.delta
+      if (delta?.content) content += delta.content
+      for (const call of delta?.tool_calls ?? []) toolCalls.push(call)
+    }
+    return { usage, toolCalls, content }
+  }
+
+  for (const stream of [true, false]) {
+    const acp = bridge()
+    try {
+      const messages = [{ role: 'user', content: 'TRIGGER_SEQUENTIAL_PARK_USAGE' }]
+      const res1 = await acp.fetch('https://api.mistral.ai/v1/chat/completions', request({
+        session: `seq-park-${stream}`,
+        payload: payload({ messages, tools, stream }),
+      }))
+      assert.equal(res1.status, 200)
+      const step1 = await readResponse(res1, stream)
+      assert.equal(step1.usage.prompt_tokens, 42_500)
+      assert.equal(step1.usage.completion_tokens, 300)
+      assert.equal(step1.usage.prompt_tokens_details.cached_tokens, 34_400)
+
+      messages.push(
+        { role: 'assistant', content: null, tool_calls: step1.toolCalls },
+        { role: 'tool', tool_call_id: step1.toolCalls[0].id, content: 'S1' },
+      )
+      const res2 = await acp.fetch('https://api.mistral.ai/v1/chat/completions', request({
+        session: `seq-park-${stream}`,
+        payload: payload({ messages, tools, stream }),
+      }))
+      assert.equal(res2.status, 200)
+      const step2 = await readResponse(res2, stream)
+      assert.equal(step2.usage.prompt_tokens, 42_500)
+      assert.equal(step2.usage.completion_tokens, 0)
+      assert.equal(step2.usage.prompt_tokens_details.cached_tokens, 42_500)
+
+      messages.push(
+        { role: 'assistant', content: null, tool_calls: step2.toolCalls },
+        { role: 'tool', tool_call_id: step2.toolCalls[0].id, content: 'S2' },
+      )
+      const res3 = await acp.fetch('https://api.mistral.ai/v1/chat/completions', request({
+        session: `seq-park-${stream}`,
+        payload: payload({ messages, tools, stream }),
+      }))
+      assert.equal(res3.status, 200)
+      const step3 = await readResponse(res3, stream)
+      assert.equal(step3.content, 'seq:S1+S2')
+      assert.equal(step3.usage.prompt_tokens, 43_200)
+      assert.equal(step3.usage.completion_tokens, 120)
+      assert.equal(step3.usage.prompt_tokens_details.cached_tokens, 39_000)
+    } finally {
+      await acp.dispose()
+    }
+  }
+})
+
 test('ACP refuses an oversized replay with 413 and keeps the child warm', async () => {
   const acp = bridge()
   try {

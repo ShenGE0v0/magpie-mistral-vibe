@@ -137,7 +137,7 @@ async function waitFor(promise, timeoutMs, signal) {
 }
 
 class Turn {
-  constructor(tag, generation, previousUsage = {}) {
+  constructor(tag, generation, previousUsage = {}, fallbackContextTokens = undefined) {
     this.tag = tag
     this.generation = generation
     this.events = new Queue()
@@ -151,6 +151,7 @@ class Turn {
     this.previousUsage = previousUsage
     this.totalUsage = previousUsage
     this.contextTokens = undefined
+    this.fallbackContextTokens = fallbackContextTokens
     this.aborted = false
   }
 
@@ -198,10 +199,20 @@ class Turn {
 
   consumeUsage() {
     const usage = this.usage
-    if (!usage) return undefined
-    this.previousUsage = { ...this.totalUsage }
-    this.usage = undefined
-    return usage
+    if (usage) {
+      this.previousUsage = { ...this.totalUsage }
+      this.usage = undefined
+      return usage
+    }
+    const contextTokens = this.contextTokens ?? this.fallbackContextTokens
+    if (Number.isFinite(contextTokens) && contextTokens > 0) {
+      return {
+        inputTokens: contextTokens,
+        outputTokens: 0,
+        cachedReadTokens: contextTokens,
+      }
+    }
+    return undefined
   }
 
   updateUsage(usage) {
@@ -217,9 +228,11 @@ class Turn {
     const deltaInput = Math.max(0, (total.inputTokens ?? 0) - (this.previousUsage.inputTokens ?? 0))
     const deltaOutput = Math.max(0, (total.outputTokens ?? 0) - (this.previousUsage.outputTokens ?? 0))
     const deltaCached = Math.max(0, (total.cachedReadTokens ?? 0) - (this.previousUsage.cachedReadTokens ?? 0))
-    const inputTokens = this.contextTokens ?? deltaInput
+    const inputTokens = this.contextTokens ?? (deltaInput > 0 ? deltaInput : this.fallbackContextTokens) ?? 0
     let cachedReadTokens = deltaCached
-    if (cachedReadTokens > inputTokens) {
+    if (deltaInput === 0 && deltaOutput === 0 && deltaCached === 0 && inputTokens > 0) {
+      cachedReadTokens = inputTokens
+    } else if (cachedReadTokens > inputTokens) {
       cachedReadTokens = inputTokens > 0 && deltaInput > inputTokens
         ? Math.round(inputTokens * Math.min(1, deltaCached / deltaInput))
         : Math.min(deltaCached, inputTokens)
@@ -264,6 +277,7 @@ class Conversation {
     this.tools = []
     this.turn = undefined
     this.totalUsage = undefined
+    this.contextTokens = undefined
     this.activePrompt = undefined
     this.generation = 0
     this.lastUsed = Date.now()
@@ -435,7 +449,7 @@ export class AcpBridge {
       conv.knownDigests = split.messages.map(digestMessage)
       conv.issuedIds.clear()
       conv.turn = undefined
-      const turn = new Turn(conv.tag, ++conv.generation, conv.totalUsage)
+      const turn = new Turn(conv.tag, ++conv.generation, conv.totalUsage, conv.contextTokens)
       conv.turn = turn
       this.#prompt(conv, turn, blocks)
       return await this.#response(conv, turn, request, { signal, release, awaitFirst: true })
@@ -611,7 +625,10 @@ export class AcpBridge {
     const pending = peer.request('session/prompt', { sessionId, prompt: blocks }).then(
       (result) => {
         turn.done(result)
-        if (conv.turn === turn) conv.totalUsage = turn.totalUsage
+        if (conv.turn === turn) {
+          conv.totalUsage = turn.totalUsage
+          if (turn.contextTokens !== undefined) conv.contextTokens = turn.contextTokens
+        }
       },
       (error) => turn.fail(error),
     ).finally(() => {
@@ -660,6 +677,7 @@ export class AcpBridge {
       }
     }
     if (turn.totalUsage) conv.totalUsage = turn.totalUsage
+    if (turn.contextTokens !== undefined) conv.contextTokens = turn.contextTokens
     conv.turn = undefined
     conv.knownDigests = conv.prevDigests
   }
@@ -959,6 +977,7 @@ export class AcpBridge {
               },
             }))
           }
+          if (turn.contextTokens !== undefined) conv.contextTokens = turn.contextTokens
           yield sse(chunk({
             id,
             model,
@@ -1021,6 +1040,7 @@ export class AcpBridge {
           conv.issuedIds.add(call.id)
           toolCalls.push(call)
         }
+        if (turn.contextTokens !== undefined) conv.contextTokens = turn.contextTokens
         return { text, reasoning, toolCalls, park: true, usage: turn.consumeUsage() }
       } else if (event.kind === 'done') {
         turn.finished = true
@@ -1037,6 +1057,7 @@ export class AcpBridge {
     conv.turn?.abandon('The ACP session was reset.')
     conv.turn = undefined
     conv.totalUsage = undefined
+    conv.contextTokens = undefined
     conv.activePrompt = undefined
     conv.alive = false
     if (conv.tenantKey) {
