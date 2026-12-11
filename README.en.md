@@ -77,8 +77,9 @@ How the bridge works:
 - One `vibe-acp` child per conversation, each with an isolated temporary `VIBE_HOME` and its own `config.toml`. The session storage root is pinned per API key (default `~/.magpie-mistral-pool/<keyId>/sessions`, see the next bullet).
 - Prefix cache ([#1](https://github.com/zhuangzm/magpie-mistral-pool/issues/1)): `vibe-acp` embeds the plugin paths derived from the session storage root in the system prompt, so a random root rotates the prefix hash and misses Mistral's prompt cache on every new child. The plugin pins `save_dir` by key hash and derives the bridge's MCP server name the same way, keeping both identical across children; set `options.sessionsDir` to use your own location — it acts as a base directory and the actual root is derived per key as `<base>/<keyId>/sessions`, so multiple accounts never share it (changing it rotates the prefix once, as expected).
 - Magpie's tools are exposed through a loopback Streamable-HTTP MCP server. Tool calls return to Magpie as normal OpenAI `tool_calls`; the next `role: tool` message is fed back into the same ACP session.
-- Built-in Vibe tools (for example `bash`) are rejected. Only `run_typescript`, `search_tool_functions` and the session's own MCP tools are allowed.
+- Built-in Vibe tools (for example `bash`) are rejected. Only `run_typescript`, `search_tool_functions` and the session's own MCP tools are allowed, so the client retains full ownership of tools and permissions.
 - If a tool takes longer than `relayAfterMs`, the bridge answers with a `[MAGPIE_RELAY]` notice and exposes `magpie_await_result`, so the model waits instead of re-running the tool.
+- Usage reporting uses `usage_update.used` as the current context size with per-turn output/cache deltas (proportionally scaled and clamped when cached tokens exceed `prompt_tokens`). When the client compacts or rewrites history, the ACP child is rebuilt cleanly and its usage baseline is reset so stale history does not trigger repeated compactions.
 
 ## Options
 

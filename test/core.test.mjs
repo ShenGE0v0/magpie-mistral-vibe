@@ -190,3 +190,23 @@ test('an API key sees API-surface models only when asked', async () => {
   })
   assert.deepEqual(Object.keys(all).sort(), ['codestral-latest', 'mistral-medium-latest'])
 })
+
+test('usageOf caps prompt_tokens at the reported context size and clamps cached_tokens', async () => {
+  const { usageOf } = await import('../src/acp/openai.mjs')
+  assert.deepEqual(usageOf({ inputTokens: 285_000, outputTokens: 9_000, cachedReadTokens: 264_000 }, 62_000), {
+    prompt_tokens: 62_000,
+    completion_tokens: 9_000,
+    total_tokens: 71_000,
+    prompt_tokens_details: { cached_tokens: 57_432 },
+  })
+  // Without a context size, or when sums are already smaller, prompt_tokens stays unchanged while cached_tokens is clamped.
+  assert.equal(usageOf({ inputTokens: 285_000, outputTokens: 1 }).prompt_tokens, 285_000)
+  assert.equal(usageOf({ inputTokens: 5_000, outputTokens: 1 }, 6_000).prompt_tokens, 5_000)
+  assert.deepEqual(usageOf({ inputTokens: 4_000, outputTokens: 10, cachedReadTokens: 9_000 }), {
+    prompt_tokens: 4_000,
+    completion_tokens: 10,
+    total_tokens: 4_010,
+    prompt_tokens_details: { cached_tokens: 4_000 },
+  })
+  assert.equal(usageOf({ inputTokens: 0, outputTokens: 5, cachedReadTokens: 100 }).prompt_tokens_details, undefined)
+})

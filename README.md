@@ -75,8 +75,9 @@ vibe-acp --version
 - 每个会话一个 `vibe-acp` 子进程，各自独立的临时 `VIBE_HOME` 与 `config.toml`；会话存储根则按 API key 固定（默认 `~/.magpie-mistral-pool/<keyId>/sessions`，见下一条）。
 - 前缀缓存（[#1](https://github.com/zhuangzm/magpie-mistral-pool/issues/1)）：`vibe-acp` 会把会话存储根派生出的插件路径写进系统提示词，随机路径会让每个新子进程的前缀哈希都变、prompt cache 全 miss。插件按 key 哈希固定 `save_dir`，桥的 MCP server 名同样按 key 派生，跨子进程完全一致；想换成自己的位置就填 `options.sessionsDir`，它是基目录，实际存储根按 key 派生为 `<基目录>/<keyId>/sessions`，多账号互不混用（改了它缓存前缀会换一次，属预期）。
 - Magpie 的工具通过回环 Streamable-HTTP MCP server 暴露给 ACP；工具调用以普通 OpenAI `tool_calls` 回到 Magpie，下一条 `role: tool` 消息送回同一个 ACP 会话。
-- 内置 Vibe 工具（例如 `bash`）一律拒绝，只放行 `run_typescript`、`search_tool_functions` 与会话自身的 MCP 工具。
+- 内置 Vibe 工具（例如 `bash`）一律拒绝，只放行 `run_typescript`、`search_tool_functions` 与会话自身的 MCP 工具，由客户端全权托管工具与权限。
 - 工具耗时超过 `relayAfterMs` 时，桥先回一条 `[MAGPIE_RELAY]` 提示并暴露 `magpie_await_result`，模型等待而不用重跑工具。
+- 用量上报取 `usage_update.used` 作为当前上下文大小，输出与缓存按单轮增量计算（当缓存增量超过当前上下文时按比例缩放/钳位，保证 `cached_tokens <= prompt_tokens`）；客户端压缩或改写历史后重建 `vibe-acp` 子进程并清零旧基线，避免旧历史残留引发重复压缩。
 
 ## 选项
 

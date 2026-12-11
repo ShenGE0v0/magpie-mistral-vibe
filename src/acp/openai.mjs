@@ -283,16 +283,28 @@ export function chunk({ id, model, delta, finishReason = null, usage }) {
   return value
 }
 
-export function usageOf(acpUsage) {
+/**
+ * Convert ACP usage to OpenAI usage. When `contextTokens` (vibe's live
+ * `usage_update.used`) is provided and smaller than the running `prompt` sum,
+ * report `contextTokens` as `prompt_tokens` and scale `cached_tokens` by the
+ * same ratio so it never overstates the cache share or exceeds `prompt_tokens`.
+ */
+export function usageOf(acpUsage, contextTokens) {
   if (!acpUsage) return undefined
-  const prompt = Number(acpUsage.inputTokens ?? acpUsage.promptTokens ?? 0) || 0
+  let prompt = Number(acpUsage.inputTokens ?? acpUsage.promptTokens ?? 0) || 0
   const completion = Number(acpUsage.outputTokens ?? acpUsage.completionTokens ?? 0) || 0
-  const cached = Number(acpUsage.cachedReadTokens ?? acpUsage.cachedTokens ?? 0) || 0
+  let cached = Number(acpUsage.cachedReadTokens ?? acpUsage.cachedTokens ?? 0) || 0
+  const context = Number(contextTokens) || 0
+  if (context > 0 && prompt > context) {
+    cached = Math.round(context * Math.min(1, cached / prompt))
+    prompt = context
+  }
+  const reportedCached = Math.min(cached, prompt)
   return {
     prompt_tokens: prompt,
     completion_tokens: completion,
     total_tokens: prompt + completion,
-    ...(cached > 0 ? { prompt_tokens_details: { cached_tokens: Math.min(cached, prompt) } } : {}),
+    ...(reportedCached > 0 ? { prompt_tokens_details: { cached_tokens: reportedCached } } : {}),
   }
 }
 

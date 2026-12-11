@@ -15,6 +15,8 @@ let promptSeq = 0
 let requestSeq = 1
 let slowSeq = 0
 let cancelled = false
+let cumulativeUsage = false
+let inflatedUsage = false
 const pending = new Map()
 
 function send(value) {
@@ -67,6 +69,46 @@ function promptText(params) {
 async function prompt(rpcId, params) {
   const text = promptText(params)
   const turn = ++promptSeq
+  cumulativeUsage ||= text.includes('TRIGGER_CUMULATIVE_USAGE')
+  if (cumulativeUsage) {
+    const usage = { inputTokens: turn * 300000, outputTokens: turn * 100, cachedReadTokens: turn * 1000 }
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'usage_update', used: turn === 1 ? 20000 : 12000, size: 1048576,
+        _meta: { promptTokens: usage.inputTokens, completionTokens: usage.outputTokens, cachedTokens: usage.cachedReadTokens },
+      },
+    })
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'OK' } },
+    })
+    send({ id: rpcId, result: { stopReason: 'end_turn', usage } })
+    return
+  }
+  inflatedUsage ||= text.includes('TRIGGER_INFLATED_USAGE')
+  if (inflatedUsage) {
+    // Real vibe: `used` is live context; `_meta`/result usage are session running sums.
+    const used = turn === 1 ? 4_000 : 6_000
+    const usage = turn === 1
+      ? { inputTokens: 30_000, outputTokens: 900, cachedReadTokens: 24_000 }
+      : { inputTokens: 90_000, outputTokens: 1_500, cachedReadTokens: 69_000 }
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: `inflated:turn=${turn}` } },
+    })
+    notify('session/update', {
+      sessionId: 'fake-session',
+      update: {
+        sessionUpdate: 'usage_update',
+        used,
+        size: 1_048_576,
+        _meta: { promptTokens: usage.inputTokens, completionTokens: usage.outputTokens, cachedTokens: usage.cachedReadTokens },
+      },
+    })
+    send({ id: rpcId, result: { stopReason: 'end_turn', usage } })
+    return
+  }
   if (text.includes('TRIGGER_402')) {
     send({ id: rpcId, error: { code: -32000, message: 'Provider billing denied (HTTP 402): API budget exhausted' } })
     return
