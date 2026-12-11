@@ -102,6 +102,7 @@ How the bridge works:
 | `sessionsDir` | derived from the key hash | ACP session storage base directory; the actual root is derived per key as `<base>/<keyId>/sessions` (default `~/.magpie-mistral-pool/<keyId>/sessions`); it determines the plugin paths inside the system prompt, so keep it stable |
 | `firstOutputMs` | 720000 | first-byte budget |
 | `idleMs` | 300000 | idle budget between stream chunks |
+| `maxReplayBytes` | scaled by context (256k→1 MiB, 1M→4 MiB) | byte budget for ACP history replays and incremental prompts |
 | `includeApiSurface` | `false` | also expose `codestral` / `ministral` / `pixtral` |
 
 Environment: `VIBE_ACP_CMD` overrides the `vibe-acp` command; `MISTRAL_VIBE_UA` overrides the User-Agent used during OAuth sign-in and `whoami` (default `mistral-client-python/Mistral-Vibe/3.1.3`); `MISTRAL_VIBE_POLL_MS` overrides the sign-in poll interval; `MISTRAL_VIBE_API_BASE` / `MISTRAL_VIBE_CONSOLE_API` override API/Console bases; `HTTPS_PROXY` / `HTTP_PROXY` / `ALL_PROXY` / `NO_PROXY` take part in the proxy lookup described under *Proxy*.
@@ -201,7 +202,7 @@ truncation.
 | 403 on `/billing/budget` | expected without the org-usage permission; the card shows the plan only |
 | 429 | Magpie's own retry semantics apply; the plugin invents no cooldown |
 | 499 / session interruptions | the client canceled the call or hit its own timeout (most cancels arrive in <200ms per the gateway log; the upstream never sees a reason); since v0.1.3 the ACP child stays warm and retries resume on the same session |
-| 413 REPLAY_OVERFLOW | the compacted history exceeds the 1 MiB replay budget, or a single message on the incremental path does not fit the 1 MiB prompt budget; compact/trim further on the client side and retry — the child and cache stay warm |
+| 413 REPLAY_OVERFLOW | the replayed history or a single incremental message exceeds the model's byte budget (1 MiB for 256k models, 4 MiB for 1M models; configurable via `maxReplayBytes`); compact/trim further on the client side and retry — the child and cache stay warm |
 | Timeouts | raise `firstOutputMs` / `idleMs` and check the proxy is reachable; a timeout before any byte is `TRANSPORT_TIMEOUT_FIRST_OUTPUT`, a stalled stream `TRANSPORT_TIMEOUT_IDLE` |
 | Proxy ignored | check the `proxy: <source> <url>` log line — only `option` / `environment` / `windows` (plus `system` for a forced probe) count as a hit; a PAC-only system proxy is not parsed and goes direct, so set `proxyUrl` when unsure. On Node, `undici` is still required |
 | Stale quota card | GUI cache; reopen the settings page or restart the Magpie plugin host |

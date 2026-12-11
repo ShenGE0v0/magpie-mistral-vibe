@@ -256,3 +256,11 @@ test('tool_choice normalization and formatting map plugin names without affectin
   assert.equal(blocks.length, 2)
   assert.match(blocks[1].text, /rea_open_binary/)
 })
+
+test('replayBudgetOf scales with model context window and honours explicit overrides', async () => {
+  const { replayBudgetOf } = await import('../src/acp/openai.mjs')
+  assert.equal(replayBudgetOf(262_144), 1024 * 1024)
+  assert.equal(replayBudgetOf(1_048_576), 4 * 1024 * 1024)
+  assert.equal(replayBudgetOf(1_048_576, 2 * 1024 * 1024), 2 * 1024 * 1024)
+  assert.equal(replayBudgetOf(undefined), 1024 * 1024)
+})

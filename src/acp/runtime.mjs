@@ -28,6 +28,7 @@ import {
   historyPrefixIntact,
   parseChatBody,
   promptImages,
+  replayBudgetOf,
   sse,
   splitSystem,
   textOf,
@@ -428,6 +429,7 @@ export class AcpBridge {
         }
       }
 
+      const maxReplayBytes = replayBudgetOf(spec.maxContextLength, this.options.maxReplayBytes)
       const plan = this.#planPrompt(conv, fingerprint, split.messages)
       const blocks = plan.rebuild
         ? [
@@ -440,12 +442,14 @@ export class AcpBridge {
                 history: plan.history,
                 input: plan.input,
                 toolChoice: request.toolChoice,
+                maxBytes: maxReplayBytes,
               }),
             },
             ...(spec.supportsImages ? promptImages(plan.input) : []),
           ]
         : toPromptBlocks(plan.input, {
             supportsImages: spec.supportsImages,
+            maxBytes: maxReplayBytes,
             toolChoice: request.toolChoice,
             tools: request.tools,
             serverName: this.serverName,

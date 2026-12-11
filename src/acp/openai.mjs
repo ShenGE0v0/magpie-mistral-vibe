@@ -6,6 +6,17 @@ import { vibeGroupName } from './config.mjs'
 
 const EMPTY_INPUT = 'Continue the task from the latest tool results above.'
 const MAX_REPLAY_BYTES = 1024 * 1024
+const MAX_REPLAY_BYTES_CEILING = 8 * 1024 * 1024
+
+export function replayBudgetOf(maxContextLength, explicit) {
+  const configured = Number(explicit)
+  if (Number.isFinite(configured) && configured > 0) {
+    return Math.min(12 * 1024 * 1024, Math.floor(configured))
+  }
+  const context = Number(maxContextLength)
+  if (!Number.isFinite(context) || context <= 0) return MAX_REPLAY_BYTES
+  return Math.min(MAX_REPLAY_BYTES_CEILING, Math.max(MAX_REPLAY_BYTES, Math.round(context * 4)))
+}
 
 export function decodeBody(body) {
   if (body === undefined || body === null) return ''
@@ -245,7 +256,7 @@ export function formatToolChoice(toolChoice, { tools = [], serverName } = {}) {
   return ''
 }
 
-export function buildReplayText({ system, tools, serverName, history, input, toolChoice }) {
+export function buildReplayText({ system, tools, serverName, history, input, toolChoice, maxBytes = MAX_REPLAY_BYTES }) {
   const group = vibeGroupName(serverName)
   const context = [
     '<magpie_context>',
@@ -260,8 +271,8 @@ export function buildReplayText({ system, tools, serverName, history, input, too
   const historyText = renderTranscript(history)
   const inputText = renderTranscript(input) || `<user>\n${EMPTY_INPUT}\n</user>`
   const choiceText = formatToolChoice(toolChoice, { tools, serverName })
-  if (historyText && Buffer.byteLength(historyText, 'utf8') > MAX_REPLAY_BYTES) {
-    throw replayOverflowError('history', MAX_REPLAY_BYTES)
+  if (historyText && Buffer.byteLength(historyText, 'utf8') > maxBytes) {
+    throw replayOverflowError('history', maxBytes)
   }
   const combined = [
     header,
@@ -269,8 +280,9 @@ export function buildReplayText({ system, tools, serverName, history, input, too
     `<magpie_input>\n${inputText}\n</magpie_input>`,
     choiceText,
   ].filter(Boolean).join('\n\n')
-  if (Buffer.byteLength(combined, 'utf8') > MAX_REPLAY_BYTES + 64 * 1024) {
-    throw replayOverflowError('replay', MAX_REPLAY_BYTES + 64 * 1024)
+  const totalLimit = maxBytes + Math.max(64 * 1024, Math.round(maxBytes * 0.1))
+  if (Buffer.byteLength(combined, 'utf8') > totalLimit) {
+    throw replayOverflowError('replay', totalLimit)
   }
   return combined
 }

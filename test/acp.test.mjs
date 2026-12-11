@@ -372,6 +372,26 @@ test('ACP refuses an oversized replay with 413 and keeps the child warm', async 
   }
 })
 
+test('ACP scales replay budget to 4 MiB for 1M-context models without premature 413', async () => {
+  const acp = bridge()
+  try {
+    const res = await acp.fetch('https://api.mistral.ai/v1/chat/completions', request({
+      session: 'large-ctx-1m',
+      payload: payload({
+        model: 'deepseek-v4-1-flash-1017',
+        messages: [
+          { role: 'user', content: 'x'.repeat(1024 * 1024 + 64 * 1024) },
+          { role: 'user', content: 'continue' },
+        ],
+      }),
+    }))
+    assert.equal(res.status, 200)
+    assert.match(await res.text(), /ok:turn=1/)
+  } finally {
+    await acp.dispose()
+  }
+})
+
 test('CONTEXT_WINDOW tears down the warm child so a retry cold-rebuilds', async () => {
   const acp = bridge()
   try {
