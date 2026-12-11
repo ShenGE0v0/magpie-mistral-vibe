@@ -1,10 +1,12 @@
-# magpie-mistral-code
+# magpie-mistral-vibe
 
-[![CI](https://github.com/SammySnake-d/magpie-mistral-code/actions/workflows/ci.yml/badge.svg)](https://github.com/SammySnake-d/magpie-mistral-code/actions/workflows/ci.yml)
+[![CI](https://github.com/ShenGE0v0/magpie-mistral-vibe/actions/workflows/ci.yml/badge.svg)](https://github.com/ShenGE0v0/magpie-mistral-vibe/actions/workflows/ci.yml)
 
 **[English → README.en.md](README.en.md)**
 
-把 **Mistral 账号的 Vibe 额度（$300 Plan + $30 API Credits）**接进 [magpie](https://github.com/yetone/magpie)。基于 [zhuangzm/magpie-mistral-pool](https://github.com/zhuangzm/magpie-mistral-pool) 重构，叠加 OAuth 登录防 429 限流修复，并默认开启 **`engine: "auto"`**：自动优先消耗 **$300 Monthly Vibe**（官方 `vibe-acp`），用尽或不可用时自动无缝切换到 **$30 Platform API credits**（诚实直连）。
+> **说明**：本仓库基于原仓库 [SammySnake-d/magpie-mistral-code](https://github.com/SammySnake-d/magpie-mistral-code)（及底层上游 [zhuangzm/magpie-mistral-pool](https://github.com/zhuangzm/magpie-mistral-pool)）继续维护。在原仓基础上额外包含：ACP 实时上下文用量与 `cached_tokens` 比例缩放/钳位、多步工具调用（`park`）按步推进用量基线修复 TPS/费用统计、历史压缩后重建 ACP 子进程、以及强化桥接提示词以保持客户端全权托管工具与权限。
+
+把 **Mistral 账号的 Vibe 额度（$300 Plan + $30 API Credits）**接进 [magpie](https://github.com/yetone/magpie)。默认开启 **`engine: "auto"`**：自动优先消耗 **$300 Monthly Vibe**（官方 `vibe-acp`），用尽或不可用时自动无缝切换到 **$30 Platform API credits**（诚实直连），同时保留 OAuth 登录防 429 限流修复。
 
 > 非官方插件，与 Mistral AI 无隶属关系。直连聊天请求不做客户端指纹或 User-Agent 伪装；仅在 OAuth 浏览器登录及 `console.mistral.ai` 身份接口请求上对齐官方 CLI 头并关闭 keep-alive 以规避 Cloudflare/Mistral 429。
 
@@ -34,9 +36,9 @@ Provider id：`mistral-vibe`，与 Magpie 内置的 `mistral` API key provider �
 
 ```jsonc
 [
-  { "spec": "github:SammySnake-d/magpie-mistral-code",
+  { "spec": "github:ShenGE0v0/magpie-mistral-vibe",
     "options": { "engine": "acp" } },
-  { "spec": "github:SammySnake-d/magpie-mistral-code",
+  { "spec": "github:ShenGE0v0/magpie-mistral-vibe",
     "options": { "engine": "direct", "providerId": "mistral-vibe-api" } }
 ]
 ```
@@ -47,7 +49,7 @@ Provider id：`mistral-vibe`，与 Magpie 内置的 `mistral` API key provider �
 
 ```sh
 # 1) GitHub
-magpie plugin add github:SammySnake-d/magpie-mistral-code
+magpie plugin add github:ShenGE0v0/magpie-mistral-vibe
 
 # 2) 本地目录（改代码时用）
 magpie plugin add <本仓库路径>
@@ -205,6 +207,7 @@ REPLAY_OVERFLOW 拒收，与重放路径口径一致，不再静默截断。
 
 ## 致谢
 
+- 原维护仓库（本仓基于其继续维护）：[SammySnake-d/magpie-mistral-code](https://github.com/SammySnake-d/magpie-mistral-code)
 - 上游基础：[zhuangzm/magpie-mistral-pool](https://github.com/zhuangzm/magpie-mistral-pool)
 - 早期上游与 OAuth/计费/思考适配：[hxquan-q/magpie-mistral-code](https://github.com/hxquan-q/magpie-mistral-code)、[songlairui/magpie-mistral-code](https://github.com/songlairui/magpie-mistral-code)
 

@@ -1,10 +1,12 @@
-# magpie-mistral-code
+# magpie-mistral-vibe
 
-[![CI](https://github.com/SammySnake-d/magpie-mistral-code/actions/workflows/ci.yml/badge.svg)](https://github.com/SammySnake-d/magpie-mistral-code/actions/workflows/ci.yml)
+[![CI](https://github.com/ShenGE0v0/magpie-mistral-vibe/actions/workflows/ci.yml/badge.svg)](https://github.com/ShenGE0v0/magpie-mistral-vibe/actions/workflows/ci.yml)
 
 **[中文 → README.md](README.md)**
 
-Put a **Mistral account's Vibe allowance ($300 Plan + $30 API Credits)** behind [magpie](https://github.com/yetone/magpie). Rebased onto [zhuangzm/magpie-mistral-pool](https://github.com/zhuangzm/magpie-mistral-pool), with OAuth 429 resilience from `magpie-mistral-code` and **`engine: "auto"`** enabled by default: uses the official `vibe-acp` path (**$300 Monthly Vibe**) first and falls back automatically to honest direct Chat Completions (**$30 Platform API credits**) when Plan quota is exhausted or `vibe-acp` is unavailable.
+> **Maintained continuation**: This repository continues maintenance based on [SammySnake-d/magpie-mistral-code](https://github.com/SammySnake-d/magpie-mistral-code) (and upstream [zhuangzm/magpie-mistral-pool](https://github.com/zhuangzm/magpie-mistral-pool)). Additional fixes maintained here include live ACP context usage with proportional `cached_tokens` scaling/clamping, per-step usage checkpointing across parked tool calls (fixing TPS and cost inflation), clean child rebuild after history compaction, and stricter bridge prompts so the client retains full ownership of tools and permissions.
+
+Put a **Mistral account's Vibe allowance ($300 Plan + $30 API Credits)** behind [magpie](https://github.com/yetone/magpie). With OAuth 429 resilience and **`engine: "auto"`** enabled by default: uses the official `vibe-acp` path (**$300 Monthly Vibe**) first and falls back automatically to honest direct Chat Completions (**$30 Platform API credits**) when Plan quota is exhausted or `vibe-acp` is unavailable.
 
 > Unofficial plugin, not affiliated with Mistral AI. Direct chat completions do not spoof a client fingerprint or User-Agent; only browser OAuth sign-in and `console.mistral.ai` `whoami` send the official CLI User-Agent with keep-alive disabled to avoid Cloudflare/Mistral 429 rate limits.
 
@@ -36,9 +38,9 @@ You can still load separate entries side by side if you prefer explicit separati
 
 ```jsonc
 [
-  { "spec": "github:SammySnake-d/magpie-mistral-code",
+  { "spec": "github:ShenGE0v0/magpie-mistral-vibe",
     "options": { "engine": "acp" } },
-  { "spec": "github:SammySnake-d/magpie-mistral-code",
+  { "spec": "github:ShenGE0v0/magpie-mistral-vibe",
     "options": { "engine": "direct", "providerId": "mistral-vibe-api" } }
 ]
 ```
@@ -49,7 +51,7 @@ Reload the plugin host (or restart Magpie) after changing `engine` / `providerId
 
 ```sh
 # 1) GitHub
-magpie plugin add github:SammySnake-d/magpie-mistral-code
+magpie plugin add github:ShenGE0v0/magpie-mistral-vibe
 
 # 2) local folder (when editing the code)
 magpie plugin add <path-to-this-repo>
@@ -213,6 +215,7 @@ truncation.
 
 ## Credits
 
+- Original repository (continued maintenance base): [SammySnake-d/magpie-mistral-code](https://github.com/SammySnake-d/magpie-mistral-code)
 - Upstream base: [zhuangzm/magpie-mistral-pool](https://github.com/zhuangzm/magpie-mistral-pool)
 - Prior upstream & OAuth/billing/thinking work: [hxquan-q/magpie-mistral-code](https://github.com/hxquan-q/magpie-mistral-code), [songlairui/magpie-mistral-code](https://github.com/songlairui/magpie-mistral-code)
 
